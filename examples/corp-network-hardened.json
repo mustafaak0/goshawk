@@ -1,0 +1,194 @@
+{
+  "name": "corp-lab-hardened",
+  "description": "The same network as corp-network.json after the top findings were fixed. One accepted residual risk is left on purpose: a finance user's workstation still holds a hash that opens the finance shares.",
+  "policy": { "default": "deny", "intra_zone": "allow" },
+  "zones": [
+    { "id": "internet", "label": "Internet", "trust": 0 },
+    { "id": "dmz", "label": "DMZ", "trust": 1 },
+    { "id": "lan", "label": "Office LAN", "trust": 2 },
+    { "id": "data", "label": "Data zone", "trust": 3 },
+    { "id": "mgmt", "label": "Management", "trust": 3 }
+  ],
+  "vulns": {},
+  "hosts": [
+    {
+      "id": "web01",
+      "zone": "dmz",
+      "ip": "192.0.2.10",
+      "os": "linux",
+      "label": "Public web server",
+      "criticality": 4,
+      "services": [
+        { "name": "https", "port": 443, "auth": "none" },
+        { "name": "ssh", "port": 22, "auth": { "method": "key", "mfa": true }, "remote_exec": true, "exec_as": "user" }
+      ],
+      "secrets": [
+        {
+          "id": "db-app-password",
+          "kind": "password",
+          "privilege": "user",
+          "grants": [{ "host": "db01", "port": 5432 }],
+          "note": "Application connection string; the account is read-only and limited to one schema"
+        }
+      ]
+    },
+    {
+      "id": "web02",
+      "zone": "dmz",
+      "ip": "192.0.2.11",
+      "os": "linux",
+      "label": "Marketing site",
+      "services": [
+        { "name": "https", "port": 443, "auth": "none" },
+        { "name": "ssh", "port": 22, "auth": { "method": "key" }, "remote_exec": true, "exec_as": "user" }
+      ]
+    },
+    {
+      "id": "db01",
+      "zone": "data",
+      "ip": "192.0.2.20",
+      "os": "linux",
+      "label": "Customer database",
+      "criticality": 5,
+      "services": [
+        { "name": "postgres", "port": 5432, "auth": { "method": "password", "lockout": true }, "runs_as": "user" },
+        { "name": "ssh", "port": 22, "auth": { "method": "key", "mfa": true }, "remote_exec": true, "exec_as": "user" }
+      ]
+    },
+    {
+      "id": "backup01",
+      "zone": "data",
+      "ip": "192.0.2.21",
+      "os": "linux",
+      "label": "Backup server",
+      "criticality": 4,
+      "services": [{ "name": "rsync", "port": 873, "auth": { "method": "key" } }]
+    },
+    {
+      "id": "dc01",
+      "zone": "lan",
+      "ip": "192.0.2.30",
+      "os": "windows",
+      "label": "Domain controller",
+      "criticality": 5,
+      "services": [
+        { "name": "smb", "port": 445, "auth": { "method": "ntlm" }, "remote_exec": true, "exec_as": "root", "runs_as": "root" },
+        { "name": "ldap", "port": 389, "auth": { "method": "kerberos" } }
+      ]
+    },
+    {
+      "id": "fs01",
+      "zone": "lan",
+      "ip": "192.0.2.31",
+      "os": "windows",
+      "label": "File server",
+      "services": [{ "name": "smb", "port": 445, "auth": { "method": "ntlm" }, "remote_exec": true, "exec_as": "root" }]
+    },
+    {
+      "id": "ws01",
+      "zone": "lan",
+      "ip": "192.0.2.101",
+      "os": "windows",
+      "label": "Office workstation",
+      "entry_vectors": ["phishing"],
+      "services": [{ "name": "smb", "port": 445, "auth": { "method": "ntlm" }, "remote_exec": true, "exec_as": "root" }]
+    },
+    {
+      "id": "ws02",
+      "zone": "lan",
+      "ip": "192.0.2.102",
+      "os": "windows",
+      "label": "Finance workstation",
+      "entry_vectors": ["phishing"],
+      "services": [{ "name": "smb", "port": 445, "auth": { "method": "ntlm" }, "remote_exec": true, "exec_as": "root" }],
+      "secrets": [
+        {
+          "id": "user-hash",
+          "kind": "hash",
+          "privilege": "user",
+          "grants": [{ "host": "fs01", "port": 445, "privilege": "user" }],
+          "note": "NT hash of the logged-on finance user; accepted residual risk"
+        }
+      ]
+    },
+    {
+      "id": "ws03",
+      "zone": "lan",
+      "ip": "192.0.2.103",
+      "os": "windows",
+      "label": "Reception workstation",
+      "services": [{ "name": "smb", "port": 445, "auth": { "method": "ntlm" }, "remote_exec": true, "exec_as": "root" }]
+    },
+    {
+      "id": "adm-ws01",
+      "zone": "lan",
+      "ip": "192.0.2.40",
+      "os": "windows",
+      "label": "Privileged access workstation (no mail, no browser)",
+      "services": [{ "name": "smb", "port": 445, "auth": { "method": "ntlm" }, "remote_exec": true, "exec_as": "root" }]
+    },
+    {
+      "id": "jump01",
+      "zone": "mgmt",
+      "ip": "192.0.2.50",
+      "os": "linux",
+      "label": "Jump host",
+      "services": [
+        { "name": "ssh", "port": 22, "auth": { "method": "password", "mfa": true, "lockout": true }, "remote_exec": true, "exec_as": "user" }
+      ],
+      "secrets": [
+        {
+          "id": "ops-ssh-key",
+          "kind": "key",
+          "privilege": "user",
+          "grants": [{ "host": "db01", "port": 22 }, { "host": "web01", "port": 22 }],
+          "note": "Deploy key, only reachable through the MFA-protected jump host"
+        }
+      ]
+    }
+  ],
+  "rules": [
+    { "id": "web-https", "from": "internet", "to": "web01", "port": 443, "note": "Public website" },
+    { "id": "web02-https", "from": "internet", "to": "web02", "port": 443 },
+    { "id": "dmz-to-db", "from": "dmz", "to": "db01", "port": 5432, "note": "Application database traffic" },
+    { "id": "lan-to-web", "from": "lan", "to": ["web01", "web02"], "port": 443 },
+    { "id": "lan-to-jump", "from": "lan", "to": "jump01", "port": 22 },
+    { "id": "mgmt-to-ssh", "from": "mgmt", "to": ["dmz", "data"], "port": 22 },
+    { "id": "mgmt-to-backup", "from": "mgmt", "to": "backup01", "port": 873 },
+    { "id": "no-dmz-to-lan", "from": "dmz", "to": "lan", "action": "deny" }
+  ],
+  "assets": [
+    {
+      "id": "customer-pii",
+      "host": "db01",
+      "port": 5432,
+      "impact": 5,
+      "label": "Customer PII database",
+      "description": "Names, addresses and payment details of every customer."
+    },
+    {
+      "id": "ad-database",
+      "host": "dc01",
+      "impact": 5,
+      "label": "Active Directory database",
+      "description": "NTDS.dit with the password hashes of every domain account."
+    },
+    {
+      "id": "finance-shares",
+      "host": "fs01",
+      "port": 445,
+      "privilege": "user",
+      "impact": 4,
+      "label": "Finance department shares"
+    },
+    {
+      "id": "backups",
+      "host": "backup01",
+      "port": 873,
+      "impact": 4,
+      "label": "Server backups",
+      "description": "Nightly backups of every server."
+    }
+  ],
+  "attackers": [{ "id": "external", "label": "External attacker", "zone": "internet" }]
+}

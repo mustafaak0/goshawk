@@ -1,0 +1,62 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "goshawk"
+version = "0.1.0"
+description = "Network attack-path analysis: model zones, hosts, services and firewall rules and get every path an attacker can take to your assets"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "mustafaak0" }]
+keywords = [
+    "attack-graph",
+    "attack-path",
+    "threat-modeling",
+    "network-segmentation",
+    "mitre-attack",
+    "purple-team",
+    "blue-team",
+    "security",
+    "zero-dependency",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Information Technology",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: 10",
+    "Programming Language :: Python :: 3 :: 11",
+    "Programming Language :: Python :: 3 :: 12",
+    "Programming Language :: Python :: 3 :: 13",
+    "Topic :: Security",
+]
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[project.scripts]
+goshawk = "goshawk.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/mustafaak0/goshawk"
+Repository = "https://github.com/mustafaak0/goshawk"
+Issues = "https://github.com/mustafaak0/goshawk/issues"
+
+[tool.setuptools.packages.find]
+include = ["goshawk*"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "C4", "RET", "W"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

@@ -1,0 +1,268 @@
+{
+  "name": "corp-lab",
+  "description": "Small corporate network: internet, DMZ, an office LAN with Active Directory, a data zone and a management zone. A few realistic mistakes are included on purpose.",
+  "policy": { "default": "deny", "intra_zone": "allow" },
+  "zones": [
+    { "id": "internet", "label": "Internet", "trust": 0 },
+    { "id": "dmz", "label": "DMZ", "trust": 1 },
+    { "id": "lan", "label": "Office LAN", "trust": 2 },
+    { "id": "data", "label": "Data zone", "trust": 3 },
+    { "id": "mgmt", "label": "Management", "trust": 3 }
+  ],
+  "vulns": {
+    "CVE-2021-44228": {
+      "name": "Log4Shell RCE",
+      "type": "rce",
+      "likelihood": 0.9,
+      "mitre": "T1190",
+      "fix": "Upgrade log4j to 2.17.1+ on web01",
+      "description": "Remote code execution in the Java logging library used by the web application; a public exploit exists."
+    },
+    "CVE-2021-34527": {
+      "name": "PrintNightmare RCE",
+      "type": "rce",
+      "likelihood": 0.85,
+      "mitre": "T1210",
+      "fix": "Install the August 2021 Windows updates on dc01 and restrict printer driver installation",
+      "description": "Remote code execution in the Windows Print Spooler, which domain controllers run by default."
+    },
+    "VULN-SUDO-VIM": {
+      "name": "NOPASSWD sudo rule for vim",
+      "type": "privesc",
+      "likelihood": 0.7,
+      "mitre": "T1548.003",
+      "fix": "Remove the NOPASSWD sudo rule for the service account on web01",
+      "description": "The service account may run vim as root without a password, and vim can spawn a root shell."
+    },
+    "VULN-UAC-BYPASS": {
+      "name": "UAC bypass via fodhelper",
+      "type": "privesc",
+      "likelihood": 0.6,
+      "mitre": "T1548.002",
+      "fix": "Set UAC to its highest level and patch the workstations",
+      "description": "A known User Account Control bypass turns a normal user session into an administrator one."
+    }
+  },
+  "hosts": [
+    {
+      "id": "web01",
+      "zone": "dmz",
+      "ip": "192.0.2.10",
+      "os": "linux",
+      "label": "Public web server",
+      "criticality": 4,
+      "services": [
+        { "name": "https", "port": 443, "auth": "none", "vulns": ["CVE-2021-44228"], "runs_as": "user" },
+        { "name": "ssh", "port": 22, "auth": { "method": "key" }, "remote_exec": true, "exec_as": "user" }
+      ],
+      "secrets": [
+        {
+          "id": "db-app-password",
+          "kind": "password",
+          "privilege": "user",
+          "grants": [{ "host": "db01", "port": 5432 }],
+          "note": "Application connection string in a config file"
+        }
+      ],
+      "local_vulns": ["VULN-SUDO-VIM"]
+    },
+    {
+      "id": "web02",
+      "zone": "dmz",
+      "ip": "192.0.2.11",
+      "os": "linux",
+      "label": "Marketing site",
+      "services": [
+        { "name": "https", "port": 443, "auth": "none" },
+        { "name": "ssh", "port": 22, "auth": { "method": "password", "lockout": false }, "remote_exec": true, "exec_as": "user" }
+      ]
+    },
+    {
+      "id": "db01",
+      "zone": "data",
+      "ip": "192.0.2.20",
+      "os": "linux",
+      "label": "Customer database",
+      "criticality": 5,
+      "services": [
+        { "name": "postgres", "port": 5432, "auth": { "method": "password", "lockout": true }, "runs_as": "user" },
+        { "name": "ssh", "port": 22, "auth": { "method": "key" }, "remote_exec": true, "exec_as": "user" }
+      ]
+    },
+    {
+      "id": "backup01",
+      "zone": "data",
+      "ip": "192.0.2.21",
+      "os": "linux",
+      "label": "Backup server",
+      "criticality": 4,
+      "services": [{ "name": "rsync", "port": 873, "auth": "none" }]
+    },
+    {
+      "id": "dc01",
+      "zone": "lan",
+      "ip": "192.0.2.30",
+      "os": "windows",
+      "label": "Domain controller",
+      "criticality": 5,
+      "services": [
+        {
+          "name": "smb",
+          "port": 445,
+          "auth": { "method": "ntlm" },
+          "remote_exec": true,
+          "exec_as": "root",
+          "runs_as": "root",
+          "vulns": ["CVE-2021-34527"]
+        },
+        { "name": "ldap", "port": 389, "auth": { "method": "kerberos" } }
+      ]
+    },
+    {
+      "id": "fs01",
+      "zone": "lan",
+      "ip": "192.0.2.31",
+      "os": "windows",
+      "label": "File server",
+      "services": [{ "name": "smb", "port": 445, "auth": { "method": "ntlm" }, "remote_exec": true, "exec_as": "root" }]
+    },
+    {
+      "id": "ws01",
+      "zone": "lan",
+      "ip": "192.0.2.101",
+      "os": "windows",
+      "label": "Office workstation",
+      "entry_vectors": ["phishing"],
+      "services": [{ "name": "smb", "port": 445, "auth": { "method": "ntlm" }, "remote_exec": true, "exec_as": "root" }],
+      "secrets": [
+        {
+          "id": "user-hash",
+          "kind": "hash",
+          "privilege": "user",
+          "grants": [{ "host": "fs01", "port": 445, "privilege": "user" }],
+          "note": "NT hash of the logged-on user"
+        }
+      ],
+      "local_vulns": ["VULN-UAC-BYPASS"]
+    },
+    {
+      "id": "ws02",
+      "zone": "lan",
+      "ip": "192.0.2.102",
+      "os": "windows",
+      "label": "Office workstation",
+      "entry_vectors": ["phishing"],
+      "services": [{ "name": "smb", "port": 445, "auth": { "method": "ntlm" }, "remote_exec": true, "exec_as": "root" }],
+      "secrets": [
+        {
+          "id": "user-hash",
+          "kind": "hash",
+          "privilege": "user",
+          "grants": [{ "host": "fs01", "port": 445, "privilege": "user" }],
+          "note": "NT hash of the logged-on user"
+        }
+      ]
+    },
+    {
+      "id": "ws03",
+      "zone": "lan",
+      "ip": "192.0.2.103",
+      "os": "windows",
+      "label": "Reception workstation",
+      "services": [{ "name": "smb", "port": 445, "auth": { "method": "ntlm" }, "remote_exec": true, "exec_as": "root" }]
+    },
+    {
+      "id": "adm-ws01",
+      "zone": "lan",
+      "ip": "192.0.2.40",
+      "os": "windows",
+      "label": "IT admin workstation",
+      "entry_vectors": ["phishing"],
+      "services": [{ "name": "smb", "port": 445, "auth": { "method": "ntlm" }, "remote_exec": true, "exec_as": "root" }],
+      "secrets": [
+        {
+          "id": "cached-da-hash",
+          "kind": "hash",
+          "privilege": "user",
+          "grants": [
+            { "host": "dc01", "port": 445, "privilege": "root" },
+            { "host": "fs01", "port": 445, "privilege": "root" },
+            { "host": "ws01", "port": 445, "privilege": "root" },
+            { "host": "ws02", "port": 445, "privilege": "root" },
+            { "host": "ws03", "port": 445, "privilege": "root" }
+          ],
+          "note": "Domain admin account cached after an interactive logon"
+        },
+        {
+          "id": "jump-key",
+          "kind": "key",
+          "privilege": "user",
+          "grants": [{ "host": "jump01", "port": 22, "privilege": "user" }]
+        }
+      ]
+    },
+    {
+      "id": "jump01",
+      "zone": "mgmt",
+      "ip": "192.0.2.50",
+      "os": "linux",
+      "label": "Jump host",
+      "services": [{ "name": "ssh", "port": 22, "auth": { "method": "key" }, "remote_exec": true, "exec_as": "user" }],
+      "secrets": [
+        {
+          "id": "ops-ssh-key",
+          "kind": "key",
+          "privilege": "user",
+          "grants": [{ "host": "db01", "port": 22 }, { "host": "web01", "port": 22 }],
+          "note": "Deploy key readable by every jump host user"
+        }
+      ]
+    }
+  ],
+  "rules": [
+    { "id": "web-https", "from": "internet", "to": "web01", "port": 443, "note": "Public website" },
+    { "id": "web02-https", "from": "internet", "to": "web02", "port": 443 },
+    { "id": "web02-ssh", "from": "internet", "to": "web02", "port": 22, "note": "Added for a contractor and never removed" },
+    { "id": "dmz-to-db", "from": "dmz", "to": "db01", "port": 5432, "note": "Application database traffic" },
+    { "id": "lan-to-web", "from": "lan", "to": ["web01", "web02"], "port": 443 },
+    { "id": "lan-to-data", "from": "lan", "to": "data", "note": "Left over from a data migration project" },
+    { "id": "lan-to-jump", "from": "lan", "to": "jump01", "port": 22 },
+    { "id": "mgmt-to-ssh", "from": "mgmt", "to": ["dmz", "data"], "port": 22 },
+    { "id": "mgmt-to-db", "from": "mgmt", "to": "db01", "port": 5432 },
+    { "id": "no-dmz-to-lan", "from": "dmz", "to": "lan", "action": "deny" }
+  ],
+  "assets": [
+    {
+      "id": "customer-pii",
+      "host": "db01",
+      "port": 5432,
+      "impact": 5,
+      "label": "Customer PII database",
+      "description": "Names, addresses and payment details of every customer."
+    },
+    {
+      "id": "ad-database",
+      "host": "dc01",
+      "impact": 5,
+      "label": "Active Directory database",
+      "description": "NTDS.dit with the password hashes of every domain account."
+    },
+    {
+      "id": "finance-shares",
+      "host": "fs01",
+      "port": 445,
+      "privilege": "user",
+      "impact": 4,
+      "label": "Finance department shares"
+    },
+    {
+      "id": "backups",
+      "host": "backup01",
+      "port": 873,
+      "impact": 4,
+      "label": "Server backups",
+      "description": "Nightly backups of every server, readable by anyone who can reach the rsync module."
+    }
+  ],
+  "attackers": [{ "id": "external", "label": "External attacker", "zone": "internet" }]
+}

@@ -1,0 +1,132 @@
+{
+  "name": "flat-lan",
+  "description": "A flat office network: every host is in one segment and can reach every other host. Two attackers are modelled: one from the internet and an insider already inside the LAN.",
+  "policy": { "default": "deny", "intra_zone": "allow" },
+  "zones": [
+    { "id": "internet", "label": "Internet", "trust": 0 },
+    { "id": "lan", "label": "Office LAN", "trust": 2 }
+  ],
+  "vulns": {
+    "CVE-2021-34527": {
+      "name": "PrintNightmare RCE",
+      "type": "rce",
+      "likelihood": 0.85,
+      "mitre": "T1210",
+      "fix": "Install the August 2021 Windows updates on dc01 and disable the Print Spooler on domain controllers",
+      "description": "Remote code execution in the Windows Print Spooler, which domain controllers run by default."
+    },
+    "VULN-UAC-BYPASS": {
+      "name": "UAC bypass via fodhelper",
+      "type": "privesc",
+      "likelihood": 0.6,
+      "mitre": "T1548.002",
+      "fix": "Set UAC to its highest level and patch the workstations",
+      "description": "A known User Account Control bypass turns a normal user session into an administrator one."
+    }
+  },
+  "hosts": [
+    {
+      "id": "dc01",
+      "zone": "lan",
+      "ip": "192.0.2.30",
+      "os": "windows",
+      "label": "Domain controller",
+      "criticality": 5,
+      "services": [
+        {
+          "name": "smb",
+          "port": 445,
+          "auth": { "method": "ntlm" },
+          "remote_exec": true,
+          "exec_as": "root",
+          "runs_as": "root",
+          "vulns": ["CVE-2021-34527"]
+        }
+      ]
+    },
+    {
+      "id": "fs01",
+      "zone": "lan",
+      "ip": "192.0.2.31",
+      "os": "windows",
+      "label": "File server",
+      "services": [{ "name": "smb", "port": 445, "auth": { "method": "ntlm" }, "remote_exec": true, "exec_as": "root" }]
+    },
+    {
+      "id": "nas01",
+      "zone": "lan",
+      "ip": "192.0.2.32",
+      "os": "linux",
+      "label": "NAS with an open share",
+      "services": [{ "name": "smb", "port": 445, "auth": "none" }]
+    },
+    {
+      "id": "ws01",
+      "zone": "lan",
+      "ip": "192.0.2.101",
+      "os": "windows",
+      "label": "Office workstation",
+      "entry_vectors": ["phishing"],
+      "services": [{ "name": "smb", "port": 445, "auth": { "method": "ntlm" }, "remote_exec": true, "exec_as": "root" }],
+      "secrets": [
+        {
+          "id": "domain-user-hash",
+          "kind": "hash",
+          "privilege": "user",
+          "grants": [{ "host": "fs01", "port": 445, "privilege": "user" }],
+          "note": "NT hash of the logged-on user"
+        }
+      ],
+      "local_vulns": ["VULN-UAC-BYPASS"]
+    },
+    {
+      "id": "ws02",
+      "zone": "lan",
+      "ip": "192.0.2.102",
+      "os": "windows",
+      "label": "Office workstation",
+      "entry_vectors": ["phishing"],
+      "services": [{ "name": "smb", "port": 445, "auth": { "method": "ntlm" }, "remote_exec": true, "exec_as": "root" }],
+      "local_vulns": ["VULN-UAC-BYPASS"]
+    },
+    {
+      "id": "ws03",
+      "zone": "lan",
+      "ip": "192.0.2.103",
+      "os": "windows",
+      "label": "Office workstation",
+      "entry_vectors": ["phishing"],
+      "services": [{ "name": "smb", "port": 445, "auth": { "method": "ntlm" }, "remote_exec": true, "exec_as": "root" }]
+    }
+  ],
+  "rules": [],
+  "assets": [
+    {
+      "id": "ad-database",
+      "host": "dc01",
+      "impact": 5,
+      "label": "Active Directory database",
+      "description": "NTDS.dit with the password hashes of every domain account."
+    },
+    {
+      "id": "finance-shares",
+      "host": "fs01",
+      "port": 445,
+      "privilege": "user",
+      "impact": 4,
+      "label": "Finance department shares"
+    },
+    {
+      "id": "exec-backups",
+      "host": "nas01",
+      "port": 445,
+      "impact": 5,
+      "label": "Executive backups",
+      "description": "Laptop backups of the management team, on a share that was never protected."
+    }
+  ],
+  "attackers": [
+    { "id": "external", "label": "External attacker", "zone": "internet" },
+    { "id": "insider", "label": "Insider on the LAN", "zone": "lan" }
+  ]
+}
